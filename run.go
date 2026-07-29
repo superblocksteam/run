@@ -137,6 +137,12 @@ func (g *Group) Run() error {
 	return g.group.run()
 }
 
+// Running reports whether Group.Run is in progress and Run has been started
+// on every registered Runnable.
+func (g *Group) Running() bool {
+	return g.group.running.Load()
+}
+
 // Alive assess the liveness of all registered Runnables.
 func (g *Group) Alive() bool {
 	for _, r := range g.runnables {

@@ -2,6 +2,7 @@ package run
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 )
 
@@ -12,6 +13,7 @@ type group struct {
 	actors       []actor
 	closeTimeout time.Duration
 	syncShutdown bool
+	running      atomic.Bool
 }
 
 // Add an actor (function) to the group. Each actor must be pre-emptable by an
@@ -33,6 +35,8 @@ func (g *group) run() error {
 		return nil
 	}
 
+	defer g.running.Store(false)
+
 	runCtx, runCancel := context.WithCancel(context.Background())
 
 	// Run each actor.
@@ -44,6 +48,9 @@ func (g *group) run() error {
 			runCh <- a.execute(runCtx)
 		}(a)
 	}
+
+	// Mark running only after every actor's execute has been started.
+	g.running.Store(true)
 
 	// Wait for the first actor to stop.
 	err := <-runCh
