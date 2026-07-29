@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.8] - 2026-07-29
+
+### Added
+
+- Added `Group.Running` to report whether `Run` is in progress after every registered Runnable has been started
+
 ## [0.0.7] - 2024-11-08
 
 ### Added
