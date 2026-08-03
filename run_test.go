@@ -125,3 +125,34 @@ func TestRunningEmptyGroup(t *testing.T) {
 	require.NoError(t, g.Run())
 	assert.False(t, g.Running())
 }
+
+func TestRunAlreadyRunning(t *testing.T) {
+	g := New()
+
+	release := make(chan struct{})
+	started := make(chan struct{})
+	g.Always(&blockingRunnable{name: "blocking", started: started, release: release})
+
+	done := make(chan error, 1)
+	go func() { done <- g.Run() }()
+
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for runnable to start")
+	}
+
+	require.True(t, g.Running())
+	assert.ErrorIs(t, g.Run(), ErrAlreadyRunning)
+
+	close(release)
+
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for Run to return")
+	}
+
+	assert.False(t, g.Running())
+}

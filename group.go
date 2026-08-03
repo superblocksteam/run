@@ -35,6 +35,9 @@ func (g *group) run() error {
 		return nil
 	}
 
+	if !g.running.CompareAndSwap(false, true) {
+		return ErrAlreadyRunning
+	}
 	defer g.running.Store(false)
 
 	runCtx, runCancel := context.WithCancel(context.Background())
@@ -48,9 +51,6 @@ func (g *group) run() error {
 			runCh <- a.execute(runCtx)
 		}(a)
 	}
-
-	// Mark running only after every actor's execute has been started.
-	g.running.Store(true)
 
 	// Wait for the first actor to stop.
 	err := <-runCh
