@@ -4,8 +4,10 @@ import (
 	"context"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type enriched struct {
@@ -56,4 +58,101 @@ func TestAdd(t *testing.T) {
 	g.Add(false, &basic{})
 
 	assert.Len(t, g.runnables, 1)
+}
+
+type blockingRunnable struct {
+	ForwardCompatibility
+	name    string
+	started chan struct{}
+	release <-chan struct{}
+}
+
+func (r *blockingRunnable) Name() string { return r.name }
+
+func (r *blockingRunnable) Run(context.Context) error {
+	close(r.started)
+	<-r.release
+	return nil
+}
+
+func (r *blockingRunnable) Alive() bool                 { return true }
+func (r *blockingRunnable) Close(context.Context) error { return nil }
+
+func TestRunning(t *testing.T) {
+	g := New()
+	assert.False(t, g.Running())
+
+	release := make(chan struct{})
+	firstStarted := make(chan struct{})
+	secondStarted := make(chan struct{})
+
+	g.Always(
+		&blockingRunnable{name: "first", started: firstStarted, release: release},
+		&blockingRunnable{name: "second", started: secondStarted, release: release},
+	)
+
+	done := make(chan error, 1)
+	go func() { done <- g.Run() }()
+
+	select {
+	case <-firstStarted:
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for first runnable to start")
+	}
+	select {
+	case <-secondStarted:
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for second runnable to start")
+	}
+
+	require.Eventually(t, g.Running, time.Second, 10*time.Millisecond)
+
+	close(release)
+
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for Run to return")
+	}
+
+	assert.False(t, g.Running())
+}
+
+func TestRunningEmptyGroup(t *testing.T) {
+	g := New()
+	assert.False(t, g.Running())
+	require.NoError(t, g.Run())
+	assert.False(t, g.Running())
+}
+
+func TestRunAlreadyRunning(t *testing.T) {
+	g := New()
+
+	release := make(chan struct{})
+	started := make(chan struct{})
+	g.Always(&blockingRunnable{name: "blocking", started: started, release: release})
+
+	done := make(chan error, 1)
+	go func() { done <- g.Run() }()
+
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for runnable to start")
+	}
+
+	require.True(t, g.Running())
+	assert.ErrorIs(t, g.Run(), ErrAlreadyRunning)
+
+	close(release)
+
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for Run to return")
+	}
+
+	assert.False(t, g.Running())
 }

@@ -3,6 +3,7 @@ package run
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"time"
@@ -10,6 +11,10 @@ import (
 
 var (
 	defaultLogger = slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{}))
+
+	// ErrAlreadyRunning is returned when Run is called while a previous Run
+	// on the same Group has not yet returned.
+	ErrAlreadyRunning = errors.New("already running")
 )
 
 // Group manages a collection of Runnables.
@@ -132,9 +137,16 @@ func do(ctx context.Context, fn func(context.Context) error, logger *slog.Logger
 //  5. Wait for all Close methods to return.
 //  6. Wait for all Run methods to return.
 //
-// It returns the initial error.
+// It returns the initial error. A concurrent or overlapping call returns
+// ErrAlreadyRunning.
 func (g *Group) Run() error {
 	return g.group.run()
+}
+
+// Running reports whether Run is in progress, including during shutdown.
+// It is not a health signal; use Alive for liveness/readiness.
+func (g *Group) Running() bool {
+	return g.group.running.Load()
 }
 
 // Alive assess the liveness of all registered Runnables.

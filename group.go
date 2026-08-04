@@ -2,6 +2,7 @@ package run
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 )
 
@@ -12,6 +13,7 @@ type group struct {
 	actors       []actor
 	closeTimeout time.Duration
 	syncShutdown bool
+	running      atomic.Bool
 }
 
 // Add an actor (function) to the group. Each actor must be pre-emptable by an
@@ -32,6 +34,11 @@ func (g *group) run() error {
 	if len(g.actors) == 0 {
 		return nil
 	}
+
+	if !g.running.CompareAndSwap(false, true) {
+		return ErrAlreadyRunning
+	}
+	defer g.running.Store(false)
 
 	runCtx, runCancel := context.WithCancel(context.Background())
 

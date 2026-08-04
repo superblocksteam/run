@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.8] - 2026-08-04
+
+### Added
+
+- Added `Group.Running` to report whether `Run` is in progress
+- `Group.Run` returns `ErrAlreadyRunning` if called while a previous `Run` has not yet returned
+
 ## [0.0.7] - 2024-11-08
 
 ### Added
